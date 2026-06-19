@@ -1,7 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
-class RouteSchedulesScreen extends StatelessWidget {
+class RouteSchedulesScreen extends StatefulWidget {
   const RouteSchedulesScreen({super.key});
+
+  @override
+  State<RouteSchedulesScreen> createState() => _RouteSchedulesScreenState();
+}
+
+class _RouteSchedulesScreenState extends State<RouteSchedulesScreen> {
+  late Future<List<dynamic>> _routesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _routesFuture = _fetchRoutes();
+  }
+
+  Future<List<dynamic>> _fetchRoutes() async {
+    // Note: using localhost for windows/web, 10.0.2.2 for android emulator
+    try {
+      final response = await http.get(Uri.parse('http://localhost:3000/api/routes'));
+      if (response.statusCode == 200) {
+        return json.decode(response.body);
+      } else {
+        throw Exception('Failed to load routes');
+      }
+    } catch (e) {
+      throw Exception('Failed to connect to backend: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -12,41 +41,42 @@ class RouteSchedulesScreen extends StatelessWidget {
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16.0),
-        children: [
-          Text(
-            'Upcoming Departures',
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const SizedBox(height: 16),
-          _buildRouteCard(
-            context,
-            routeNumber: 'A1',
-            routeName: 'Campus Loop North',
-            departureTime: 'In 5 mins',
-            status: 'On Time',
-            isUrgent: true,
-          ),
-          const SizedBox(height: 16),
-          _buildRouteCard(
-            context,
-            routeNumber: 'B2',
-            routeName: 'Research Park Express',
-            departureTime: 'In 12 mins',
-            status: 'On Time',
-            isUrgent: false,
-          ),
-          const SizedBox(height: 16),
-          _buildRouteCard(
-            context,
-            routeNumber: 'C3',
-            routeName: 'Downtown Connector',
-            departureTime: 'In 25 mins',
-            status: 'Delayed',
-            isUrgent: false,
-          ),
-        ],
+      body: FutureBuilder<List<dynamic>>(
+        future: _routesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          } else if (snapshot.hasError) {
+            return Center(child: Text('Error: ${snapshot.error}'));
+          } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
+            return const Center(child: Text('No upcoming routes'));
+          }
+
+          final routes = snapshot.data!;
+          return ListView(
+            padding: const EdgeInsets.all(16.0),
+            children: [
+              Text(
+                'Upcoming Departures',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: 16),
+              ...routes.map((route) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16.0),
+                  child: _buildRouteCard(
+                    context,
+                    routeNumber: route['routeNumber'],
+                    routeName: route['routeName'],
+                    departureTime: route['departureTime'],
+                    status: route['status'],
+                    isUrgent: route['isUrgent'],
+                  ),
+                );
+              }).toList(),
+            ],
+          );
+        },
       ),
     );
   }

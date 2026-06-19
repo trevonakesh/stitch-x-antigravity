@@ -1,7 +1,41 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
-class LiveShuttleMapScreen extends StatelessWidget {
+class LiveShuttleMapScreen extends StatefulWidget {
   const LiveShuttleMapScreen({super.key});
+
+  @override
+  State<LiveShuttleMapScreen> createState() => _LiveShuttleMapScreenState();
+}
+
+class _LiveShuttleMapScreenState extends State<LiveShuttleMapScreen> {
+  late Future<Map<String, dynamic>> _activeShuttleFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeShuttleFuture = _fetchActiveShuttle();
+  }
+
+  Future<Map<String, dynamic>> _fetchActiveShuttle() async {
+    try {
+      final response = await http.get(Uri.parse('http://localhost:3000/api/shuttles/live'));
+      if (response.statusCode == 200) {
+        return json.decode(response.body);
+      } else {
+        throw Exception('Failed to load active shuttle');
+      }
+    } catch (e) {
+      throw Exception('Failed to connect to backend: $e');
+    }
+  }
+
+  void _refresh() {
+    setState(() {
+      _activeShuttleFuture = _fetchActiveShuttle();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,41 +67,69 @@ class LiveShuttleMapScreen extends StatelessWidget {
             top: 16,
             left: 16,
             right: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.9),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.1),
-                    blurRadius: 10,
-                    spreadRadius: 2,
-                  )
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 12,
-                    height: 12,
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: _activeShuttleFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                } else if (snapshot.hasError) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.secondaryContainer,
-                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.9),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.1),
+                          blurRadius: 10,
+                          spreadRadius: 2,
+                        )
+                      ],
                     ),
+                    child: Text('Error: ${snapshot.error}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  );
+                } else if (!snapshot.hasData) {
+                  return const SizedBox.shrink();
+                }
+
+                final shuttle = snapshot.data!;
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.9),
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(context).colorScheme.primaryContainer.withOpacity(0.1),
+                        blurRadius: 10,
+                        spreadRadius: 2,
+                      )
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'Shuttle #42 Active',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.secondaryContainer,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'Shuttle #${shuttle['id']} ${shuttle['status']}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      const Spacer(),
+                      Text(
+                        shuttle['eta'],
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
                   ),
-                  const Spacer(),
-                  const Text(
-                    '3 mins away',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
           ),
 
@@ -91,7 +153,7 @@ class LiveShuttleMapScreen extends StatelessWidget {
                   mini: true,
                   backgroundColor: Colors.white,
                   foregroundColor: Theme.of(context).colorScheme.primaryContainer,
-                  onPressed: () {},
+                  onPressed: _refresh,
                   child: const Icon(Icons.refresh),
                 ),
               ],
